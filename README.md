@@ -5,7 +5,7 @@ A full-stack, machine learning-powered web application that uses historical stoc
 The app features an interactive **React + TypeScript + Tailwind CSS** frontend with TradingView-style financial charts and a high-performance **FastAPI** backend supporting on-demand stock inference, technical indicator calculation, and automated model re-training.
 ---
 
-## 🌟 Key Features
+## 🌟 Key Features 
 
 - **Live Market Data & Ticker Lookup**: Search and analyze any stock ticker (e.g. `AAPL`, `MSFT`, `NVDA`, `TSLA`, `GOOGL`, `AMZN`) via Yahoo Finance with local disk caching and offline fallback.
 - **Direction & Confidence Forecasting**: Predicts next-day direction with exact class probabilities (UP % vs DOWN %) and confidence ratings.
