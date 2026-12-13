@@ -6,7 +6,7 @@ The app features an interactive **React + TypeScript + Tailwind CSS** frontend w
 --- 
 
 ## 🌟 Key Features 
-
+ 
 - **Live Market Data & Ticker Lookup**: Search and analyze any stock ticker (e.g. `AAPL`, `MSFT`, `NVDA`, `TSLA`, `GOOGL`, `AMZN`) via Yahoo Finance with local disk caching and offline fallback.
 - **Direction & Confidence Forecasting**: Predicts next-day direction with exact class probabilities (UP % vs DOWN %) and confidence ratings.
 - **Interactive Candlestick & Volume Charts**: Powered by TradingView's Lightweight Charts with overlay toggles for:
