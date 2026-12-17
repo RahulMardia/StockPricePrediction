@@ -41,6 +41,7 @@ def fetch_stock_raw_data(symbol: str, period: str = "2y") -> pd.DataFrame:
     seed_path = os.path.join("data", "seeds", f"{symbol_clean.lower()}.csv")
     fallback_aapl = os.path.join("data", "seeds", "aapl.csv")
     df = pd.DataFrame()
+    fetched_online = False
 
     # Strategy 1: yf.Ticker history
     try:
@@ -55,6 +56,8 @@ def fetch_stock_raw_data(symbol: str, period: str = "2y") -> pd.DataFrame:
                         break
                 except Exception:
                     continue
+        if not df.empty:
+            fetched_online = True
     except Exception as e:
         print(f"yfinance ticker history warning for {symbol_clean}: {e}")
 
@@ -66,6 +69,8 @@ def fetch_stock_raw_data(symbol: str, period: str = "2y") -> pd.DataFrame:
             if isinstance(df.columns, pd.MultiIndex):
                 # Flatten multi-index columns if returned
                 df.columns = [c[0] if isinstance(c, tuple) else c for c in df.columns]
+            if not df.empty:
+                fetched_online = True
         except Exception as e:
             print(f"yf.download warning for {symbol_clean}: {e}")
 
@@ -91,7 +96,7 @@ def fetch_stock_raw_data(symbol: str, period: str = "2y") -> pd.DataFrame:
             df = df.drop(columns=["Unnamed: 0"])
 
     # Cache successful online fetch
-    if not df.empty and not os.path.exists(cache_path):
+    if fetched_online and not df.empty:
         os.makedirs(os.path.join("data", "raw"), exist_ok=True)
         try:
             df.to_csv(cache_path)

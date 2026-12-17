@@ -1,6 +1,7 @@
 import os
 import json
 import joblib
+import sklearn
 import pandas as pd
 import numpy as np
 
@@ -30,6 +31,7 @@ from backend.services.stock_service import (
 
 MODELS_DIR = "models"
 REPORTS_DIR = "reports"
+_DEFAULT_MODEL_INCOMPATIBLE = False
 
 
 def get_model_artifact_path(ticker: str) -> str:
@@ -37,7 +39,7 @@ def get_model_artifact_path(ticker: str) -> str:
     if os.path.exists(ticker_specific):
         return ticker_specific
     default_model = os.path.join(MODELS_DIR, "best_model.pkl")
-    if os.path.exists(default_model):
+    if not _DEFAULT_MODEL_INCOMPATIBLE and os.path.exists(default_model):
         return default_model
     return ""
 
@@ -129,6 +131,7 @@ def train_ticker_model(ticker: str) -> dict:
         "model_name": best_name,
         "model": best_model,
         "features": FEATURE_COLUMNS,
+        "sklearn_version": sklearn.__version__,
         "validation_metrics": validation_results,
         "test_metrics": test_metrics,
     }
@@ -150,31 +153,17 @@ def train_ticker_model(ticker: str) -> dict:
     return metrics_payload
 
 
-def predict_stock(ticker: str, feature_df: pd.DataFrame) -> PredictionResult:
-    """Generate next-day direction prediction using trained model."""
-    ticker_upper = ticker.upper().strip()
-    model_path = get_model_artifact_path(ticker_upper)
-
-    # If no model exists at all, train one on-the-fly
-    if not model_path:
-        train_ticker_model(ticker_upper)
-        model_path = get_model_artifact_path(ticker_upper)
-
-    artifact = joblib.load(model_path)
+def _run_inference(artifact: dict, X_latest: pd.DataFrame) -> tuple[int, float, float, str]:
+    """Run model prediction and extract class probabilities."""
     model = artifact["model"]
     feature_cols = artifact["features"]
     model_name = artifact.get("model_name", "Machine Learning Model")
+    X_input = X_latest[feature_cols]
 
-    if feature_df.empty:
-        raise ValueError("Not enough historical data to generate features for prediction.")
-
-    latest = feature_df.iloc[[-1]]
-    X_latest = latest[feature_cols]
-
-    prediction = int(model.predict(X_latest)[0])
+    prediction = int(model.predict(X_input)[0])
 
     try:
-        probabilities = model.predict_proba(X_latest)[0]
+        probabilities = model.predict_proba(X_input)[0]
         classes = list(model.classes_)
         up_idx = classes.index(1) if 1 in classes else 0
         down_idx = classes.index(0) if 0 in classes else 1
@@ -183,6 +172,38 @@ def predict_stock(ticker: str, feature_df: pd.DataFrame) -> PredictionResult:
     except Exception:
         up_prob = 60.0 if prediction == 1 else 40.0
         down_prob = 100.0 - up_prob
+
+    return prediction, up_prob, down_prob, model_name
+
+
+def predict_stock(ticker: str, feature_df: pd.DataFrame) -> PredictionResult:
+    """Generate next-day direction prediction using trained model, auto-retraining if pickle is incompatible."""
+    global _DEFAULT_MODEL_INCOMPATIBLE
+
+    if feature_df.empty:
+        raise ValueError("Not enough historical data to generate features for prediction.")
+
+    ticker_upper = ticker.upper().strip()
+    latest = feature_df.iloc[[-1]]
+    model_path = get_model_artifact_path(ticker_upper)
+    default_model_path = os.path.join(MODELS_DIR, "best_model.pkl")
+
+    if not model_path:
+        train_ticker_model(ticker_upper)
+        model_path = get_model_artifact_path(ticker_upper)
+
+    try:
+        artifact = joblib.load(model_path)
+        prediction, up_prob, down_prob, model_name = _run_inference(artifact, latest)
+    except Exception as exc:
+        # Handle scikit-learn / Python pickle incompatibilities (e.g. Tree.__cinit__ arg mismatch)
+        print(f"Model artifact '{model_path}' failed to load or predict ({exc}); retraining for {ticker_upper}...")
+        if os.path.abspath(model_path) == os.path.abspath(default_model_path):
+            _DEFAULT_MODEL_INCOMPATIBLE = True
+        train_ticker_model(ticker_upper)
+        fresh_path = os.path.join(MODELS_DIR, f"{ticker_upper.lower()}_model.pkl")
+        artifact = joblib.load(fresh_path)
+        prediction, up_prob, down_prob, model_name = _run_inference(artifact, latest)
 
     # Confidence tiering
     highest_prob = max(up_prob, down_prob)
